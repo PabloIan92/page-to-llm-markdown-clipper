@@ -1,0 +1,30 @@
+{
+  "name": "page-to-llm-markdown-clipper",
+  "version": "1.0.0",
+  "description": "Zero-tracking Chrome Extension (Manifest V3) that turns messy web pages and HTML tables into clean LLM Markdown, CSV/JSON tables, token estimates, and RAG chunks.",
+  "type": "module",
+  "private": false,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "icons": "python3 scripts/generate-icons.py",
+    "build:zip": "python3 scripts/build-zip.py",
+    "build": "npm run icons && npm run build:zip"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "markdown",
+    "llm",
+    "rag",
+    "html-to-markdown",
+    "developer-tools",
+    "gumroad"
+  ],
+  "author": "PabloIan92",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PabloIan92/page-to-llm-markdown-clipper.git"
+  },
+  "homepage": "https://pabloian92.github.io/page-to-llm-markdown-clipper/"
+}

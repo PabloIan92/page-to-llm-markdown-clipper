@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';"
+  />
+  <title>LLM Markdown &amp; Table Clipper — Manifest V3 Chrome Extension</title>
+  <meta name="description" content="Zero-tracking Manifest V3 Chrome Extension that turns messy web pages and HTML tables into clean LLM Markdown, CSV/JSON tables, token counts, and RAG chunks." />
+  <style>
+    :root {
+      --bg: #f7f6f2;
+      --surface: #ffffff;
+      --surface-inset: #f0eee8;
+      --ink: #16181d;
+      --ink-muted: #555d6b;
+      --border: #dcd9d0;
+      --border-strong: #c6c2b7;
+      --accent: #1b4fd8;
+      --accent-hover: #153eb0;
+      --emerald: #0f766e;
+      --emerald-bg: #e6f5f2;
+      --amber: #9a3412;
+      --amber-bg: #fef3e8;
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Navigation */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(247, 246, 242, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-links a {
+      color: var(--ink-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: 7px;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-inset);
+    }
+
+    .btn-emerald {
+      background: var(--emerald);
+      color: #ffffff;
+      border-color: var(--emerald);
+    }
+
+    .btn-emerald:hover {
+      background: #0c5f58;
+    }
+
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 13px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 40px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 36px;
+      align-items: start;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: clamp(30px, 4vw, 44px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .hero-lead {
+      margin: 0 0 24px;
+      font-size: 17px;
+      color: var(--ink-muted);
+      max-width: 60ch;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    .spec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .spec-card h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+
+    .spec-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13.5px;
+    }
+
+    .spec-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--surface-inset);
+    }
+
+    .spec-list li:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .spec-key { color: var(--ink-muted); }
+    .spec-val { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; text-align: right; }
+
+    /* Sections */
+    .section {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: -0.025em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--ink-muted);
+      max-width: 64ch;
+    }
+
+    /* Interactive Demo Workbench */
+    .workbench {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .wb-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface-inset);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preset-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+
+    .chip-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .chip-btn.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    .wb-stats {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .wb-stats strong { color: var(--ink); }
+
+    .wb-panes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .wb-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .wb-pane:first-child {
+      border-right: 1px solid var(--border);
+    }
+
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #fbfaf7;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .mode-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .mode-pill {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .mode-pill.active {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .wb-editor {
+      width: 100%;
+      min-height: 340px;
+      border: none;
+      padding: 14px;
+      resize: vertical;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--surface);
+    }
+
+    .wb-editor:focus { outline: none; }
+
+    .wb-output {
+      background: #faf9f6;
+    }
+
+    .pane-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: #fbfaf7;
+      font-size: 12.5px;
+    }
+
+    .meter-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .meter-track {
+      width: 110px;
+      height: 7px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+    }
+
+    .copy-status {
+      font-weight: 600;
+      color: var(--emerald);
+      font-size: 12.5px;
+    }
+
+    /* Comparison Table */
+    .table-scroll {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table.compare {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 620px;
+      font-size: 14px;
+    }
+
+    table.compare th,
+    table.compare td {
+      padding: 13px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.compare thead th {
+      background: var(--surface-inset);
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+
+    table.compare tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge-free {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-inset);
+      color: var(--ink);
+    }
+
+    .badge-pro {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--emerald-bg);
+      color: var(--emerald);
+    }
+
+    .cta-banner {
+      margin-top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 20px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .cta-banner h3 {
+      margin: 0 0 4px;
+      font-size: 17px;
+    }
+
+    .cta-banner p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* Install Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      background: var(--surface-inset);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+
+    /* Footer */
+    footer {
+      padding: 28px 0 40px;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 16px;
+    }
+
+    .footer-links a {
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover { color: var(--ink); text-decoration: underline; }
+
+    @media (max-width: 900px) {
+      .hero-grid,
+      .wb-panes,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+      .wb-pane:first-child {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">M#</span>
+        <span>LLM Markdown &amp; Table Clipper</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#demo">Live Demo</a>
+        <a href="#pricing">Free vs Pro</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/PabloIan92/page-to-llm-markdown-clipper" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a
+        class="btn btn-primary btn-sm"
+        href="https://github.com/PabloIan92/page-to-llm-markdown-clipper/releases/download/v1.0.0/page-to-llm-markdown-clipper-v1.0.0.zip"
+      >
+        Download v1.0.0 ZIP
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1>Clip any web page &amp; HTML table into clean LLM Markdown in 1 click.</h1>
+          <p class="hero-lead">
+            A zero-tracking Manifest V3 Chrome Extension built for developers, AI engineers, and analysts.
+            Strip navbars, scripts, and ad clutter locally in your browser, extract RFC-4180 CSV or JSON tables,
+            check exact context-window token usage, and split pages into overlapping RAG chunks.
+          </p>
+          <div class="hero-cta">
+            <a
+              class="btn btn-primary"
+              href="https://github.com/PabloIan92/page-to-llm-markdown-clipper/releases/download/v1.0.0/page-to-llm-markdown-clipper-v1.0.0.zip"
+            >
+              Download Extension v1.0.0 (.zip)
+            </a>
+            <a class="btn btn-secondary" href="#demo">Test Converter Live Below</a>
+            <a
+              class="btn btn-emerald"
+              href="https://pablian.gumroad.com/l/voenjr"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Unlock Pro on Gumroad
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span>Manifest V3</span>
+            <span>&middot;</span>
+            <span>No &lt;all_urls&gt; permission</span>
+            <span>&middot;</span>
+            <span>100% client-side parsing</span>
+            <span>&middot;</span>
+            <span>CSP connect-src 'none' demo</span>
+          </div>
+        </div>
+
+        <aside class="spec-card" aria-label="Extension technical specifications">
+          <h2>Technical Profile</h2>
+          <ul class="spec-list">
+            <li><span class="spec-key">Runtime</span><span class="spec-val">Chrome MV3 / Local JS</span></li>
+            <li><span class="spec-key">Permissions</span><span class="spec-val">activeTab, scripting, storage</span></li>
+            <li><span class="spec-key">Host Scope</span><span class="spec-val">api.gumroad.com only</span></li>
+            <li><span class="spec-key">Table Export</span><span class="spec-val">GFM MD / RFC-4180 CSV / JSON</span></li>
+            <li><span class="spec-key">RAG Chunker</span><span class="spec-val">500–2000 tok + YAML</span></li>
+            <li><span class="spec-key">License Grace</span><span class="spec-val">7-day offline cache</span></li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section id="demo" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Interactive Browser Demo</h2>
+            <p>
+              Paste any raw HTML on the left or pick a sample below. This playground executes the exact same
+              zero-dependency converter engine shipped inside the Chrome Extension — with zero network requests.
+            </p>
+          </div>
+        </div>
+
+        <div class="workbench">
+          <div class="wb-toolbar">
+            <div class="preset-group" role="group" aria-label="Sample HTML presets">
+              <span class="preset-label">Load sample:</span>
+              <button type="button" class="chip-btn active" data-preset="api">API Docs &amp; Code</button>
+              <button type="button" class="chip-btn" data-preset="finance">Financial Tables (x2)</button>
+              <button type="button" class="chip-btn" data-preset="pricing">SaaS Comparison</button>
+            </div>
+            <div class="wb-stats tabular">
+              <span>Tokens: <strong id="demoTokens">0</strong></span>
+              <span>Words: <strong id="demoWords">0</strong></span>
+              <span>Tables: <strong id="demoTables">0</strong></span>
+            </div>
+          </div>
+
+          <div class="wb-panes">
+            <div class="wb-pane">
+              <div class="pane-head">
+                <span>Input HTML (editable)</span>
+                <label style="font-weight: 500; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                  <input type="checkbox" id="demoStripNoise" checked />
+                  Strip nav/ads/scripts
+                </label>
+              </div>
+              <textarea id="htmlInput" class="wb-editor" spellcheck="false" aria-label="Raw HTML input"></textarea>
+            </div>
+
+            <div class="wb-pane">
+              <div class="pane-head">
+                <div class="mode-pills" role="tablist" aria-label="Output format">
+                  <button type="button" class="mode-pill active" data-mode="markdown">Markdown</button>
+                  <button type="button" class="mode-pill" data-mode="table-md">Tables MD</button>
+                  <button type="button" class="mode-pill" data-mode="table-csv">Tables CSV</button>
+                  <button type="button" class="mode-pill" data-mode="table-json">Tables JSON</button>
+                  <button type="button" class="mode-pill" data-mode="rag">RAG Chunks</button>
+                </div>
+              </div>
+              <textarea id="outputPreview" class="wb-editor wb-output" readonly spellcheck="false" aria-label="Converted output"></textarea>
+            </div>
+          </div>
+
+          <div class="pane-foot">
+            <div class="meter-wrap tabular">
+              <span>128k Context:</span>
+              <div class="meter-track"><div id="demoMeterFill" class="meter-fill"></div></div>
+              <span id="demoWindowPct">0%</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <span id="demoCopyStatus" class="copy-status" role="status" aria-live="polite"></span>
+              <button type="button" id="demoCopyBtn" class="btn btn-primary btn-sm">Copy Output</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Free Forever Core vs. Gumroad Pro Unlock</h2>
+            <p>
+              Install and use core clipping for free with zero account required. Unlock batch extraction,
+              RAG chunking, and Apify cloud handoff with a single Gumroad license key.
+            </p>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="compare">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Free Tier</th>
+                <th>Pro Tier (Gumroad License)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1-click clean webpage &rarr; Markdown (strips nav, ads, scripts, footers)</td>
+                <td><span class="badge-free">Included</span></td>
+                <td><span class="badge-pro">Included</span></td>
+              </tr>
+              <tr>
+                <td>Live token estimator (~4 chars/token) + word count + 128k context bar</td>
+                <td><span class="badge-free">Included</span></td>
+                <td><span class="badge-pro">Included</span></td>
+              </tr>
+              <tr>
+                <td>Primary HTML table export to GFM Markdown or RFC-4180 CSV</td>
+                <td><span class="badge-free">Included</span></td>
+                <td><span class="badge-pro">Included</span></td>
+              </tr>
+              <tr>
+                <td><strong>Batch Multi-Table Export</strong> (all tables on page &rarr; JSON, CSV, MD)</td>
+                <td>Primary table only</td>
+                <td><span class="badge-pro">Unlocked</span></td>
+              </tr>
+              <tr>
+                <td><strong>RAG Chunker</strong> (500 / 1000 / 2000 tokens, overlap, YAML frontmatter)</td>
+                <td>Preview header only</td>
+                <td><span class="badge-pro">Unlocked</span></td>
+              </tr>
+              <tr>
+                <td><strong>Direct Apify Cloud Handoff</strong> (pre-filled payloads for 3 live Actors)</td>
+                <td>View only</td>
+                <td><span class="badge-pro">1-Click Copy</span></td>
+              </tr>
+              <tr>
+                <td>Offline-grace license caching (7 days without blocking UX)</td>
+                <td>No key needed</td>
+                <td><span class="badge-pro">Included</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="cta-banner">
+          <div>
+            <h3>Ready to unlock Batch Multi-Table JSON, RAG Chunks &amp; Apify Cloud Handoff?</h3>
+            <p>
+              Verify directly inside the extension popup via Gumroad License API.
+              Works with all active Pro license products (<code>voenjr</code>, <code>smojj</code>, <code>dtczmd</code>, <code>scdaox</code>, <code>loollg</code>).
+            </p>
+          </div>
+          <a
+            class="btn btn-emerald"
+            href="https://pablian.gumroad.com/l/voenjr"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get Pro License Key on Gumroad &rarr;
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Install in 30 Seconds</h2>
+            <p>Works in Google Chrome, Brave, Arc, and Microsoft Edge via Manifest V3 Load Unpacked.</p>
+          </div>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">STEP 01</div>
+            <h3>Download Release ZIP</h3>
+            <p>
+              Grab <code>page-to-llm-markdown-clipper-v1.0.0.zip</code> from GitHub Releases and unzip it into a local folder.
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 02</div>
+            <h3>Open Chrome Extensions</h3>
+            <p>
+              Navigate to <code>chrome://extensions</code> in your browser and toggle <strong>Developer mode</strong> on in the top-right corner.
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 03</div>
+            <h3>Load Unpacked &amp; Pin</h3>
+            <p>
+              Click <strong>Load unpacked</strong>, select the unzipped folder containing <code>manifest.json</code>, and pin LLM Clipper to your toolbar.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>LLM Markdown &amp; Table Clipper &middot; MIT License &middot; Zero telemetry</span>
+      <div class="footer-links">
+        <a href="https://github.com/PabloIan92/page-to-llm-markdown-clipper" target="_blank" rel="noopener noreferrer">Source Code</a>
+        <a href="https://github.com/PabloIan92/page-to-llm-markdown-clipper/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://pablian.gumroad.com/l/voenjr" target="_blank" rel="noopener noreferrer">Gumroad Pro</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import {
+      htmlToMarkdown,
+      extractTables,
+      tablesToMarkdown,
+      tablesToCsv,
+      tablesToJson,
+      estimateTokens,
+      chunkForRag,
+    } from './converter.js';
+
+    const PRESETS = {
+      api: {
+        url: 'https://docs.example.dev/api/embeddings',
+        title: 'Embeddings API Reference',
+        html: `<!doctype html>
+<html>
+  <head><script>window.__tracking = true;</script></head>
+  <body>
+    <nav class="site-nav"><a href="/">Home</a> <a href="/pricing">Pricing</a></nav>
+    <div class="cookie-banner">We use 94 advertising cookies. Click Accept!</div>
+    <main>
+      <h1>Embeddings API Reference</h1>
+      <p>Generate dense vector representations for <strong>semantic search</strong> and RAG pipelines using <code>POST /v1/embeddings</code>.</p>
+      <h2>Request Example</h2>
+      <pre><code class="language-python">import requests
+
+resp = requests.post(
+    "https://api.example.dev/v1/embeddings",
+    json={"model": "embed-v3", "input": ["Clean markdown improves recall."]},
+)
+print(resp.json()["usage"])</code></pre>
+      <h2>Model Limits</h2>
+      <table>
+        <thead>
+          <tr><th>Model</th><th>Dimensions</th><th>Max Tokens</th><th>Price / 1M</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>embed-v3-small</td><td>1536</td><td>8,192</td><td>$0.02</td></tr>
+          <tr><td>embed-v3-large</td><td>3072</td><td>8,192</td><td>$0.13</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>Always strip navigation chrome before embedding.</li>
+        <li>Include <code>url</code> and <code>chunk_index</code> in YAML metadata.</li>
+      </ul>
+    </main>
+    <footer>Copyright 2026 Example Corp</footer>
+  </body>
+</html>`,
+      },
+      finance: {
+        url: 'https://reports.example.com/q4-2026',
+        title: 'Q4 2026 Financial Summary',
+        html: `<article>
+  <h1>Q4 2026 Segment Performance</h1>
+  <p>Consolidated revenue grew <strong>28.4% YoY</strong> driven by self-serve developer seats.</p>
+  <h2>Regional Revenue</h2>
+  <table>
+    <caption>Revenue by Region</caption>
+    <thead>
+      <tr><th>Region</th><th>Notes</th><th>ARR (USD)</th><th>YoY</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>North, America</td><td>Includes "Enterprise" renewals</td><td>$4,820,000</td><td>+31%</td></tr>
+      <tr><td>EMEA | UK</td><td>Direct + Partner channel</td><td>$2,140,000</td><td>+24%</td></tr>
+      <tr><td>APAC</td><td>New Singapore hub</td><td>$1,090,000</td><td>+42%</td></tr>
+    </tbody>
+  </table>
+  <h2>Unit Economics</h2>
+  <table>
+    <caption>SaaS Efficiency Ratios</caption>
+    <thead>
+      <tr><th>Metric</th><th>Q3 2026</th><th>Q4 2026</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Gross Margin</td><td>81.2%</td><td>83.6%</td></tr>
+      <tr><td>Net Dollar Retention</td><td>116%</td><td>119%</td></tr>
+      <tr><td>CAC Payback</td><td>11 mo</td><td>9.5 mo</td></tr>
+    </tbody>
+  </table>
+</article>`,
+      },
+      pricing: {
+        url: 'https://compare.example.io/llm-tools',
+        title: 'LLM Extraction Tools Comparison',
+        html: `<main>
+  <h1>Local Browser Clipper vs. Cloud Scrapers</h1>
+  <p>Choose local clipping for instant authenticated pages and cloud actors for scheduled batch crawls.</p>
+  <table>
+    <thead>
+      <tr><th>Workflow</th><th>Latency</th><th>Auth Cookies</th><th>Recommended Tool</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Single doc / dashboard table</td><td>&lt; 20 ms</td><td>Uses active browser session</td><td>LLM Clipper (Local MV3)</td></tr>
+      <tr><td>100+ PDF financial filings</td><td>Scheduled</td><td>Headless cloud queue</td><td>Apify PDF Table Extractor</td></tr>
+      <tr><td>Daily industry RSS digest</td><td>Cron 24/7</td><td>Public feeds</td><td>Apify RSS LLM Aggregator</td></tr>
+    </tbody>
+  </table>
+</main>`,
+      },
+    };
+
+    let currentPreset = 'api';
+    let currentMode = 'markdown';
+
+    const htmlInput = document.getElementById('htmlInput');
+    const outputPreview = document.getElementById('outputPreview');
+    const stripToggle = document.getElementById('demoStripNoise');
+    const demoTokens = document.getElementById('demoTokens');
+    const demoWords = document.getElementById('demoWords');
+    const demoTables = document.getElementById('demoTables');
+    const demoMeterFill = document.getElementById('demoMeterFill');
+    const demoWindowPct = document.getElementById('demoWindowPct');
+    const demoCopyBtn = document.getElementById('demoCopyBtn');
+    const demoCopyStatus = document.getElementById('demoCopyStatus');
+
+    function recompute() {
+      const meta = PRESETS[currentPreset] || PRESETS.api;
+      const html = htmlInput.value;
+      const stripNoise = stripToggle.checked;
+
+      const md = htmlToMarkdown(html, {
+        url: meta.url,
+        title: meta.title,
+        stripNoise,
+      });
+      const tables = extractTables(html, { stripNoise });
+
+      let out = md;
+      if (currentMode === 'table-md') {
+        out = tables.length ? tablesToMarkdown(tables) : 'No data tables found in input HTML.';
+      } else if (currentMode === 'table-csv') {
+        out = tables.length ? tablesToCsv(tables) : 'No data tables found in input HTML.';
+      } else if (currentMode === 'table-json') {
+        out = tables.length ? tablesToJson(tables) : '{\n  "tableCount": 0,\n  "tables": []\n}';
+      } else if (currentMode === 'rag') {
+        const rag = chunkForRag(md, {
+          maxTokens: 160,
+          overlapTokens: 30,
+          url: meta.url,
+          title: meta.title,
+        });
+        out = rag.combinedMarkdown || 'Enter HTML to generate RAG chunks.';
+      }
+
+      outputPreview.value = out;
+      const stats = estimateTokens(out);
+      demoTokens.textContent = stats.tokens.toLocaleString();
+      demoWords.textContent = stats.words.toLocaleString();
+      demoTables.textContent = String(tables.length);
+      demoWindowPct.textContent = `${stats.windows.gpt4o_128k}%`;
+      demoMeterFill.style.width = `${Math.max(stats.tokens > 0 ? 3 : 0, Math.min(100, stats.windows.gpt4o_128k))}%`;
+    }
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentPreset = btn.dataset.preset;
+        document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+        htmlInput.value = PRESETS[currentPreset].html;
+        recompute();
+      });
+    });
+
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentMode = btn.dataset.mode;
+        document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+        recompute();
+      });
+    });
+
+    htmlInput.addEventListener('input', recompute);
+    stripToggle.addEventListener('change', recompute);
+
+    demoCopyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(outputPreview.value);
+        demoCopyStatus.textContent = 'Copied to clipboard';
+        setTimeout(() => { demoCopyStatus.textContent = ''; }, 2000);
+      } catch {
+        outputPreview.select();
+        document.execCommand('copy');
+        demoCopyStatus.textContent = 'Copied';
+        setTimeout(() => { demoCopyStatus.textContent = ''; }, 2000);
+      }
+    });
+
+    // Initialize default preset
+    htmlInput.value = PRESETS.api.html;
+    recompute();
+  </script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLM Markdown &amp; Table Clipper</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" class="brand-icon" width="24" height="24" />
+        <div class="brand-text">
+          <h1>LLM Clipper</h1>
+          <span class="subtitle">Local Markdown &amp; Table Extractor</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="tierBadge" class="tier-pill tier-free">FREE</span>
+        <button id="toggleLicenseBtn" type="button" class="btn-ghost btn-sm" aria-expanded="false" aria-controls="licenseDrawer">
+          License
+        </button>
+      </div>
+    </header>
+
+    <!-- Gumroad License Activation Drawer -->
+    <section id="licenseDrawer" class="license-drawer" hidden>
+      <div class="drawer-head">
+        <strong>Gumroad Pro License</strong>
+        <a id="gumroadUpgradeLink" href="https://pablian.gumroad.com/l/voenjr" target="_blank" rel="noopener noreferrer" class="link-inline">
+          Get Pro Key &rarr;
+        </a>
+      </div>
+      <div id="licenseActiveInfo" class="license-active-box" hidden>
+        <div class="license-active-row">
+          <span id="licenseProductLabel" class="mono-sm"></span>
+          <button id="deactivateLicenseBtn" type="button" class="btn-danger-ghost btn-xs">Deactivate</button>
+        </div>
+        <p id="licenseMetaLabel" class="muted-xs"></p>
+      </div>
+      <form id="licenseForm" class="license-form">
+        <input
+          id="licenseKeyInput"
+          type="text"
+          class="input-mono"
+          placeholder="Paste Gumroad license key (e.g. XXXXXXXX-XXXX...)"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="activateLicenseBtn" type="submit" class="btn-primary btn-sm">Verify</button>
+      </form>
+      <p id="licenseFeedback" class="feedback-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Active Tab Meta + Token Bar -->
+    <section class="meta-strip">
+      <div class="page-row">
+        <div class="page-info">
+          <div id="pageTitle" class="page-title">Reading active tab...</div>
+          <div id="pageHost" class="page-host"></div>
+        </div>
+        <button id="refreshBtn" type="button" class="btn-ghost btn-xs" title="Re-extract current page">Refresh</button>
+      </div>
+
+      <div class="stats-grid" aria-label="Token and structure estimates">
+        <div class="stat-cell">
+          <span class="stat-label">Est. Tokens</span>
+          <strong id="statTokens" class="stat-val tabular">0</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">Words</span>
+          <strong id="statWords" class="stat-val tabular">0</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">Tables</span>
+          <strong id="statTables" class="stat-val tabular">0</strong>
+        </div>
+        <div class="stat-cell stat-window">
+          <div class="window-head">
+            <span class="stat-label">128k Ctx</span>
+            <span id="statWindowPct" class="window-pct tabular">0%</span>
+          </div>
+          <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="windowMeterTrack">
+            <div id="windowMeterFill" class="meter-fill"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Mode Tabs -->
+    <nav class="mode-tabs" role="tablist" aria-label="Extraction modes">
+      <button type="button" role="tab" class="tab-btn active" data-tab="markdown" aria-selected="true">Markdown</button>
+      <button type="button" role="tab" class="tab-btn" data-tab="tables" aria-selected="false">
+        Tables <span id="tabTableCount" class="count-chip">0</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="rag" aria-selected="false">
+        RAG <span class="pro-tag">PRO</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="apify" aria-selected="false">
+        Apify <span class="pro-tag">PRO</span>
+      </button>
+    </nav>
+
+    <!-- Status Banner for Page Errors (e.g. chrome:// pages) -->
+    <div id="pageErrorBox" class="alert-box alert-warn" hidden></div>
+
+    <!-- PANEL 1: MARKDOWN (FREE) -->
+    <section id="panel-markdown" class="tab-panel" role="tabpanel">
+      <div class="controls-row">
+        <label class="toggle-check">
+          <input id="optStripNoise" type="checkbox" checked />
+          <span>Strip nav/ads/scripts</span>
+        </label>
+        <label class="toggle-check">
+          <input id="optFrontmatter" type="checkbox" />
+          <span>YAML frontmatter</span>
+        </label>
+      </div>
+      <textarea id="markdownPreview" class="code-preview" readonly spellcheck="false" aria-label="Extracted Markdown preview"></textarea>
+      <div class="action-bar">
+        <button id="copyMarkdownBtn" type="button" class="btn-primary">Copy Markdown</button>
+        <button id="downloadMarkdownBtn" type="button" class="btn-secondary">Download .md</button>
+      </div>
+    </section>
+
+    <!-- PANEL 2: TABLES (PRIMARY FREE, BATCH ALL + JSON PRO) -->
+    <section id="panel-tables" class="tab-panel" role="tabpanel" hidden>
+      <div class="controls-row controls-wrap">
+        <div class="segmented" role="group" aria-label="Table scope">
+          <button type="button" class="seg-btn active" data-scope="primary">Primary (Free)</button>
+          <button type="button" class="seg-btn" data-scope="all">All Tables <span class="pro-dot">PRO</span></button>
+        </div>
+        <div class="segmented" role="group" aria-label="Table format">
+          <button type="button" class="seg-btn active" data-format="markdown">MD</button>
+          <button type="button" class="seg-btn" data-format="csv">CSV</button>
+          <button type="button" class="seg-btn" data-format="json">JSON <span class="pro-dot">PRO</span></button>
+        </div>
+      </div>
+
+      <div id="tablesProGate" class="pro-gate" hidden>
+        <div class="pro-gate-text">
+          <strong id="tablesProGateTitle">Pro feature locked</strong>
+          <p id="tablesProGateReason"></p>
+        </div>
+        <div class="pro-gate-actions">
+          <button type="button" class="btn-secondary btn-xs js-open-license">Enter Key</button>
+          <a href="https://pablian.gumroad.com/l/voenjr" target="_blank" rel="noopener noreferrer" class="btn-primary btn-xs">Unlock Pro</a>
+        </div>
+      </div>
+
+      <div id="tablesEmptyState" class="empty-state" hidden>
+        No data tables detected on this page. Switch to <strong>Markdown</strong> to clip page prose, or click Refresh after dynamic tables load.
+      </div>
+
+      <textarea id="tablesPreview" class="code-preview" readonly spellcheck="false" aria-label="Extracted tables preview"></textarea>
+      <div class="action-bar">
+        <button id="copyTablesBtn" type="button" class="btn-primary">Copy Table</button>
+        <button id="downloadTablesBtn" type="button" class="btn-secondary">Download</button>
+      </div>
+    </section>
+
+    <!-- PANEL 3: RAG CHUNKER (PRO) -->
+    <section id="panel-rag" class="tab-panel" role="tabpanel" hidden>
+      <div class="controls-row controls-wrap">
+        <label class="select-field">
+          <span>Chunk size</span>
+          <select id="ragMaxTokens">
+            <option value="500">500 tokens</option>
+            <option value="1000" selected>1,000 tokens</option>
+            <option value="2000">2,000 tokens</option>
+          </select>
+        </label>
+        <label class="select-field">
+          <span>Overlap</span>
+          <select id="ragOverlapTokens">
+            <option value="0">0 tokens</option>
+            <option value="50">50 tokens</option>
+            <option value="100" selected>100 tokens</option>
+            <option value="200">200 tokens</option>
+          </select>
+        </label>
+        <span id="ragSummaryBadge" class="meta-pill tabular">0 chunks</span>
+      </div>
+
+      <div id="ragProGate" class="pro-gate" hidden>
+        <div class="pro-gate-text">
+          <strong>RAG Chunker requires Pro</strong>
+          <p>Split long pages into token-bounded overlapping chunks with YAML frontmatter (url, title, captured_at, chunk_index). Unlock with any active Gumroad Pro key.</p>
+        </div>
+        <div class="pro-gate-actions">
+          <button type="button" class="btn-secondary btn-xs js-open-license">Enter Key</button>
+          <a href="https://pablian.gumroad.com/l/voenjr" target="_blank" rel="noopener noreferrer" class="btn-primary btn-xs">Unlock Pro</a>
+        </div>
+      </div>
+
+      <textarea id="ragPreview" class="code-preview" readonly spellcheck="false" aria-label="RAG chunks preview"></textarea>
+      <div class="action-bar">
+        <button id="copyRagBtn" type="button" class="btn-primary">Copy All Chunks</button>
+        <button id="downloadRagBtn" type="button" class="btn-secondary">Download Chunks</button>
+      </div>
+    </section>
+
+    <!-- PANEL 4: APIFY CLOUD HANDOFF (PRO) -->
+    <section id="panel-apify" class="tab-panel" role="tabpanel" hidden>
+      <div id="apifyProGate" class="pro-gate" hidden>
+        <div class="pro-gate-text">
+          <strong>Direct Apify Cloud Handoff requires Pro</strong>
+          <p>Copy pre-filled JSON payloads for scheduled cloud runs across PDF extraction, RSS LLM feeds, and WooCommerce catalogs.</p>
+        </div>
+        <div class="pro-gate-actions">
+          <button type="button" class="btn-secondary btn-xs js-open-license">Enter Key</button>
+          <a href="https://pablian.gumroad.com/l/voenjr" target="_blank" rel="noopener noreferrer" class="btn-primary btn-xs">Unlock Pro</a>
+        </div>
+      </div>
+      <div id="apifyCards" class="apify-list"></div>
+    </section>
+
+    <footer class="footer-bar">
+      <span>100% local parsing &middot; Zero tracking</span>
+      <span id="toastMsg" class="toast-inline" role="status" aria-live="polite"></span>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
